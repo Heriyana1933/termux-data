@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nexora — 3D Media Downloader</title>
+<style>
+:root{
+  --cyan:#00f5ff;
+  --purple:#9d4edd;
+  --bg:#04050d;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{
+  min-height:100vh;color:#f5f7ff;
+  font-family:'Segoe UI',system-ui,-apple-system,sans-serif;
+  background:radial-gradient(circle at 50% 0%,#1a1847 0%,#070917 50%,var(--bg) 100%);
+  overflow-x:hidden;
+}
+
+/* Canvas Partikel Ringan */
+#particles{
+  position:fixed;inset:0;width:100%;height:100%;
+  pointer-events:none;z-index:0;
+}
+
+/* Lantai Grid 3D Statis (Lebih Ringan di GPU) */
+.cyber-floor{
+  position:fixed;bottom:-15%;left:-50%;right:-50%;height:55vh;
+  pointer-events:none;z-index:0;
+  background-image:
+    linear-gradient(to right, rgba(0, 245, 255, 0.12) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(157, 78, 221, 0.12) 1px, transparent 1px);
+  background-size:48px 48px;
+  transform:perspective(600px) rotateX(72deg);
+  transform-origin:bottom center;
+  mask-image:linear-gradient(to top, rgba(0,0,0,0.85) 10%, transparent 90%);
+  -webkit-mask-image:linear-gradient(to top, rgba(0,0,0,0.85) 10%, transparent 90%);
+}
+
+/* Cahaya Ruang Halus */
+.orb{
+  position:fixed;border-radius:50%;filter:blur(70px);pointer-events:none;z-index:0;
+  will-change:transform;
+  animation:floatOrb 12s ease-in-out infinite alternate;
+}
+.orb-1{width:300px;height:300px;background:rgba(0,245,255,0.14);top:-60px;left:10%}
+.orb-2{width:340px;height:340px;background:rgba(157,78,221,0.15);bottom:5%;right:5%;animation-delay:-6s}
+@keyframes floatOrb{
+  0%{transform:translate3d(0,0,0)}
+  100%{transform:translate3d(24px,20px,0)}
+}
+
+.wrap{width:min(980px,92%);margin:auto;position:relative;z-index:2}
+
+/* Header */
+header{
+  display:flex;justify-content:space-between;align-items:center;
+  padding:26px 0;
+}
+.brand{display:flex;align-items:center;gap:12px;font-weight:900;letter-spacing:2.5px;font-size:18px}
+.logo-3d{
+  width:44px;height:44px;display:grid;place-items:center;border-radius:14px;
+  color:#040711;font-size:22px;font-weight:900;
+  background:linear-gradient(135deg,var(--cyan),#a87ffb);
+  box-shadow:0 6px 0 #3a5a8c,0 12px 24px rgba(0,245,255,0.3);
+  transform:rotate(-6deg);
+  transition:transform .25s ease;
+}
+.brand:hover .logo-3d{transform:rotate(0deg) translateY(-2px)}
+
+.badge{
+  font-size:10px;font-weight:700;letter-spacing:1.5px;
+  border:1px solid rgba(0,245,255,0.3);border-radius:30px;
+  padding:8px 14px;color:var(--cyan);
+  background:rgba(0,245,255,0.08);
+}
+
+/* Hero Section */
+.hero{text-align:center;padding:36px 0 16px}
+.kicker{
+  display:inline-block;font-size:11px;font-weight:800;letter-spacing:4px;
+  color:var(--cyan);
+}
+h1{
+  font-size:clamp(42px,8vw,78px);line-height:1.02;letter-spacing:-2.5px;margin:16px 0;
+}
+h1 span{
+  display:block;color:transparent;
+  background:linear-gradient(90deg,#ffffff 10%,var(--cyan) 55%,#c77dff 100%);
+  background-clip:text;-webkit-background-clip:text;
+}
+.subtitle{
+  max-width:540px;margin:auto;color:#a8b3d1;font-size:15px;line-height:1.7;
+}
+
+/* Panel Utama 3D */
+.scene{
+  perspective:1200px;
+  max-width:760px;
+  margin:36px auto 0;
+}
+.panel-3d{
+  position:relative;
+  padding:clamp(24px,5vw,38px);
+  border-radius:28px;
+  background:linear-gradient(145deg,rgba(26,32,60,0.92),rgba(10,14,28,0.96));
+  border:1px solid rgba(255,255,255,0.14);
+  border-top:1px solid rgba(0,245,255,0.45);
+  border-left:1px solid rgba(0,245,255,0.3);
+  box-shadow:
+    0 18px 0 rgba(7,10,22,0.85),
+    0 28px 60px rgba(0,0,0,0.75),
+    inset 0 1px 1px rgba(255,255,255,0.2);
+  transform-style:preserve-3d;
+  will-change:transform;
+  overflow:hidden;
+}
+
+.glare{
+  position:absolute;inset:0;pointer-events:none;
+  background:radial-gradient(circle 220px at var(--x,50%) var(--y,50%), rgba(0,245,255,0.14), transparent 70%);
+  opacity:0;transition:opacity 0.25s;
+}
+.panel-3d:hover .glare, .tile-3d:hover .glare{opacity:1}
+
+.panel-inner{transform:translateZ(18px)}
+
+.panel-title{
+  display:flex;justify-content:space-between;align-items:center;
+  margin-bottom:20px;font-size:14px;font-weight:800;letter-spacing:0.5px;
+}
+.ready{
+  font-size:10px;color:var(--cyan);letter-spacing:1.5px;
+  display:flex;align-items:center;gap:7px;
+  background:rgba(0,245,255,0.08);padding:5px 10px;border-radius:20px;
+  border:1px solid rgba(0,245,255,0.25);
+}
+.dot{
+  width:7px;height:7px;border-radius:50%;background:var(--cyan);
+  animation:pulse 1.8s infinite;
+}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+
+/* Input Field 3D */
+.field{
+  display:flex;gap:10px;padding:8px;
+  border-radius:18px;
+  background:rgba(5,8,18,0.9);
+  border:1px solid rgba(255,255,255,0.12);
+  box-shadow:inset 0 4px 10px rgba(0,0,0,0.7);
+  transition:border-color .25s;
+}
+.field:focus-within{
+  border-color:var(--cyan);
+}
+input{
+  flex:1;min-width:0;padding:14px 16px;border:0;outline:0;
+  color:#fff;background:transparent;font-size:14px;
+}
+input::placeholder{color:#687496}
+
+/* Tombol 3D Tactile */
+button{
+  position:relative;overflow:hidden;
+  border:0;border-radius:13px;padding:0 24px;min-height:50px;cursor:pointer;
+  font-weight:900;font-size:14px;letter-spacing:0.3px;
+  color:#040812;
+  background:linear-gradient(135deg,var(--cyan),#a78bfa);
+  box-shadow:0 5px 0 #3b5998,0 10px 20px rgba(0,245,255,0.28);
+  transition:transform .12s, box-shadow .12s;
+}
+button:hover{
+  transform:translateY(-2px);
+  box-shadow:0 7px 0 #3b5998,0 14px 24px rgba(0,245,255,0.38);
+}
+button:active{
+  transform:translateY(3px);
+  box-shadow:0 2px 0 #3b5998;
+}
+
+/* Platform Chips */
+.platforms{display:flex;flex-wrap:wrap;gap:9px;margin-top:18px}
+.chip{
+  font-size:11px;font-weight:600;color:#c8d0e8;
+  border:1px solid rgba(255,255,255,0.12);border-radius:30px;
+  padding:7px 14px;background:rgba(255,255,255,0.04);
+  box-shadow:0 3px 0 rgba(0,0,0,0.4);
+  transition:transform .2s, border-color .2s;cursor:default;
+}
+.chip:hover{
+  transform:translateY(-2px);
+  border-color:var(--cyan);color:#fff;
+  background:rgba(0,245,255,0.12);
+}
+
+.note{font-size:12px;color:#8f9ab8;line-height:1.6;margin:18px 0 0}
+
+/* 3 Kartu Fitur 3D */
+.tiles{
+  display:grid;grid-template-columns:repeat(3,1fr);gap:18px;
+  margin:42px 0 56px;
+  perspective:1200px;
+}
+.tile-3d{
+  position:relative;overflow:hidden;
+  padding:24px 22px;border-radius:22px;
+  background:linear-gradient(155deg,rgba(24,30,58,0.88),rgba(10,13,26,0.94));
+  border:1px solid rgba(255,255,255,0.1);
+  border-top:1px solid rgba(255,255,255,0.22);
+  box-shadow:0 12px 0 rgba(6,8,18,0.8),0 18px 32px rgba(0,0,0,0.55);
+  transform-style:preserve-3d;
+  will-change:transform;
+}
+.tile-3d:hover{
+  border-color:rgba(0,245,255,0.45);
+}
+.tile-inner{transform:translateZ(16px)}
+
+.icon-box{
+  width:46px;height:46px;border-radius:14px;
+  display:grid;place-items:center;font-size:20px;
+  color:var(--cyan);
+  background:linear-gradient(135deg,rgba(0,245,255,0.16),rgba(157,78,221,0.16));
+  border:1px solid rgba(0,245,255,0.3);
+  box-shadow:0 5px 0 rgba(0,0,0,0.4);
+  margin-bottom:14px;
+}
+.tile-3d h3{font-size:15px;font-weight:800;margin-bottom:8px;color:#fff}
+.tile-3d p{font-size:12.5px;color:#9ba6c4;line-height:1.65}
+
+footer{text-align:center;color:#626d8c;font-size:11.5px;padding-bottom:30px}
+
+@media(max-width:680px){
+  header{padding:18px 0}
+  .hero{padding-top:24px}
+  h1{letter-spacing:-1.5px}
+  .field{flex-direction:column}
+  .field button{width:100%}
+  .tiles{grid-template-columns:1fr;gap:20px}
+  .panel-3d{border-radius:22px}
+}
+@media(prefers-reduced-motion:reduce){
+  .orb,.dot{animation:none}
+}
+</style>
+</head>
+<body>
+
+<canvas id="particles"></canvas>
+<div class="cyber-floor"></div>
+<div class="orb orb-1"></div>
+<div class="orb orb-2"></div>
+
+<div class="wrap">
+<header>
+  <div class="brand"><div class="logo-3d">N</div><span>NEXORA</span></div>
+  <div class="badge">3D MEDIA ENGINE</div>
+</header>
+
+<main>
+<section class="hero">
+  <div class="kicker">NEXT-GEN MEDIA DOWNLOADER</div>
+  <h1>Bring your links<br><span>to life.</span></h1>
+  <p class="subtitle">Ekstrak dan simpan video maupun audio favoritmu dalam kualitas tertinggi tanpa ribet.</p>
+</section>
+
+<div class="scene">
+<section class="panel-3d tilt-card">
+  <div class="glare"></div>
+  <div class="panel-inner">
+    <div class="panel-title">
+      <span>Masukkan tautan media</span>
+      <span class="ready"><span class="dot"></span> SYSTEM READY</span>
+    </div>
+    <div class="field">
+      <input id="mediaUrl" type="url" placeholder="Tempel tautan TikTok, Reels, YouTube, atau lainnya..." autocomplete="url">
+      <button id="processBtn">Periksa Link ↗</button>
+    </div>
+    <div class="platforms">
+      <span class="chip">TikTok</span>
+      <span class="chip">Instagram</span>
+      <span class="chip">YouTube</span>
+      <span class="chip">Facebook</span>
+      <span class="chip">X / Twitter</span>
+    </div>
+    <p class="note" id="status">Antarmuka siap pakai — sambungkan ke API backend untuk mulai mengunduh.</p>
+  </div>
+</section>
+</div>
+
+<section class="tiles">
+  <article class="tile-3d tilt-card">
+    <div class="glare"></div>
+    <div class="tile-inner">
+      <div class="icon-box">✦</div>
+      <h3>Tanpa Watermark</h3>
+      <p>Unduh video bersih dalam resolusi asli tanpa tanda air yang mengganggu tampilan.</p>
+    </div>
+  </article>
+
+  <article class="tile-3d tilt-card">
+    <div class="glare"></div>
+    <div class="tile-inner">
+      <div class="icon-box">⚡</div>
+      <h3>Ekstraksi Instan</h3>
+      <p>Pemrosesan tautan berkecepatan tinggi untuk mengambil file media dalam hitungan detik.</p>
+    </div>
+  </article>
+
+  <article class="tile-3d tilt-card">
+    <div class="glare"></div>
+    <div class="tile-inner">
+      <div class="icon-box">◈</div>
+      <h3>Multi-Format HD</h3>
+      <p>Bebas pilih simpan sebagai video MP4 Full HD atau konversi langsung ke audio MP3.</p>
+    </div>
+  </article>
+</section>
+</main>
+
+<footer>Gunakan media yang kamu miliki atau diizinkan untuk diunduh.</footer>
+</div>
+
+<script>
+// 1. Validasi Tautan
+const input = document.getElementById("mediaUrl");
+const status = document.getElementById("status");
+document.getElementById("processBtn").addEventListener("click", () => {
+  const value = input.value.trim();
+  if (!value) {
+    status.style.color = "#ffb86c";
+    status.textContent = "Tempel tautan terlebih dahulu sebelum memproses.";
+    input.focus();
+    return;
+  }
+  try {
+    const url = new URL(value);
+    if (!["http:", "https:"].includes(url.protocol)) throw Error();
+    status.style.color = "#00f5ff";
+    status.textContent = "✓ Tautan valid terbaca! Siap dikirim ke server pemrosesan.";
+  } catch {
+    status.style.color = "#ff4d79";
+    status.textContent = "✕ Tautan tidak valid. Pastikan diawali http:// atau https://";
+  }
+});
+
+// 2. Efek 3D Tilt Ringan (Throttle via rAF & nonaktif di layar sentuh/kecil)
+if (window.matchMedia("(pointer: fine)").matches && window.innerWidth > 680) {
+  document.querySelectorAll(".tilt-card").forEach(card => {
+    const glare = card.querySelector(".glare");
+    let frameId = null;
+    let nextTransform = "";
+
+    card.addEventListener("mousemove", e => {
+      const rect = card.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      const rotateX = ((y - rect.height / 2) / (rect.height / 2)) * -5;
+      const rotateY = ((x - rect.width / 2) / (rect.width / 2)) * 5;
+      nextTransform = `rotate3d(0,0,0,0) rotateX(${rotateX.toFixed(2)}deg) rotateY(${rotateY.toFixed(2)}deg) translateY(-3px)`;
+
+      if (glare) {
+        glare.style.setProperty("--x", `${x}px`);
+        glare.style.setProperty("--y", `${y}px`);
+      }
+
+      if (!frameId) {
+        frameId = requestAnimationFrame(() => {
+          card.style.transform = nextTransform;
+          frameId = null;
+        });
+      }
+    });
+
+    card.addEventListener("mouseleave", () => {
+      if (frameId) { cancelAnimationFrame(frameId); frameId = null; }
+      card.style.transition = "transform .25s ease";
+      card.style.transform = "rotateX(0deg) rotateY(0deg) translateY(0)";
+      setTimeout(() => { card.style.transition = ""; }, 260);
+    });
+  });
+}
+
+// 3. Partikel Ringan
+const canvas = document.getElementById("particles");
+const ctx = canvas.getContext("2d", { alpha: true });
+let w = 0, h = 0, dots = [];
+const isMobile = window.innerWidth < 680;
+const count = isMobile ? 16 : 28;
+const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+
+function resize() {
+  w = window.innerWidth;
+  h = window.innerHeight;
+  canvas.width = Math.floor(w * dpr);
+  canvas.height = Math.floor(h * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+window.addEventListener("resize", resize, { passive: true });
+resize();
+
+for (let i = 0; i < count; i++) {
+  dots.push({
+    x: Math.random() * w,
+    y: Math.random() * h,
+    vx: (Math.random() - 0.5) * 0.35,
+    vy: (Math.random() - 0.5) * 0.35,
+    r: Math.random() * 1.8 + 0.8,
+    color: i % 2 === 0 ? "#00f5ff" : "#a78bfa",
+    alpha: (Math.random() * 0.4 + 0.25).toFixed(2)
+  });
+}
+
+let lastTime = 0;
+/** @param {number} now */
+function loop(now = 0) {
+  if (now - lastTime >= 16) {
+    lastTime = now;
+    ctx.clearRect(0, 0, w, h);
+    for (let i = 0; i < dots.length; i++) {
+      const p = dots[i];
+      p.x += p.vx;
+      p.y += p.vy;
+      if (p.x < 0) p.x = w;
+      else if (p.x > w) p.x = 0;
+      if (p.y < 0) p.y = h;
+      else if (p.y > h) p.y = 0;
+
+      ctx.globalAlpha = p.alpha;
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
